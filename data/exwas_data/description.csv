@@ -1,0 +1,103 @@
+exposure,family
+cholesterol_blood,Biomakers
+tg,Biomakers
+hdl,Biomakers
+cortisol,Biomakers
+hs_crp,Biomakers
+creatinine,Biomakers
+smoking_during_pregnancy,Prenatal
+gdm,Prenatal
+gestational_weight_gain,Prenatal
+preterm_birth,Perinatal
+gestational_age_weeks,Perinatal
+birth_weight_g,Perinatal
+cpp,Postnatal
+exclusive_bf_months,Postnatal
+mixed_bf_months,Postnatal
+father_diabetes,Family
+mother_diabetes,Family
+father_bmi,Family
+mother_bmi,Family
+sedentary_hours_per_day,Activity
+low_activity_hours_per_day,Activity
+sleep_duration,Sleep
+psqi_score,Sleep
+snoring_per_week,Sleep
+sleep_apnea_per_week,Sleep
+pss,Psycho
+cesd,Psycho
+rse,Psycho
+mp,Urine substances
+ep,Urine substances
+pp,Urine substances
+bp,Urine substances
+bpf,Urine substances
+bpe,Urine substances
+bpa,Urine substances
+bpb,Urine substances
+bps,Urine substances
+bpaf,Urine substances
+bpp,Urine substances
+mmp,Urine substances
+mep,Urine substances
+mnbp,Urine substances
+mibp,Urine substances
+mbzp,Urine substances
+mehp,Urine substances
+mehhp,Urine substances
+meohp,Urine substances
+mecpp,Urine substances
+mcmhp,Urine substances
+energy,Energy
+crude_protein,Protein
+EAA,Protein
+NEAA,Protein
+PLMF,Protein
+PHSF,Protein
+crude_fat,Fat
+trans_fat,Fat
+pufa,Fat
+mufa,Fat
+sfa,Fat
+cholesterol,Fat
+oils_nuts_seeds,Fat
+total_carbohydrate,Carbohydrates
+whole_grains_roots,Carbohydrates
+monosaccharides,Carbohydrates
+disaccharides,Carbohydrates
+water,Water fruits vegetables
+fruits,Water fruits vegetables
+vegetables,Water fruits vegetables
+dietary_fiber,Water fruits vegetables
+dairy_skim_low_fat,Diary
+dairy_wholefat,Diary
+sodium,Ions
+potassium,Ions
+calcium,Ions
+magnesium,Ions
+phosphorus,Ions
+iron,Ions
+zinc,Ions
+vitb,Vitamins
+vitc,Vitamins
+vita,Vitamins
+vite,Vitamins
+acesulfame_k,Sweeteners
+aspartame,Sweeteners
+sucralose,Sweeteners
+glycyrrhizin,Sweeteners
+steviol,Sweeteners
+sorbitol,Sweeteners
+ssb,Sweeteners
+pm2_5_avg,Air substances
+pm10_avg,Air substances
+no_avg,Air substances
+no2_avg,Air substances
+so2_avg,Air substances
+co_avg,Air substances
+o3_avg,Air substances
+wind_direction_avg,Climate
+wind_speed_avg,Climate
+ambient_temp_avg,Climate
+relative_humidity_avg,Climate
+rainfall_avg,Climate

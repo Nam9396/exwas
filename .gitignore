@@ -1,0 +1,97 @@
+## 1. Môi trường và Trình quản lý Gói (Python/Environment)
+myvenv/
+.myvenv/
+venv/
+.venv/
+env/
+bin/
+include/
+lib/
+lib64/
+Scripts/
+share/
+
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyd
+
+.Python
+build/
+dist/
+wheels/
+*.egg-info/
+*.htmlcov
+.tox/
+
+---
+
+## 2. Dữ liệu và Notebook (Data and Notebooks)
+# Bỏ qua dữ liệu lớn
+*.tsv
+*.pkl
+*.feather
+*.parquet
+*.sas7bdat
+
+# Notebook checkpoint
+.ipynb_checkpoints/
+
+# Tệp tạm
+*.tmp
+*.bak
+*.swp
+
+---
+
+## 3. IDE và Công cụ (VS Code)
+.vscode/
+logs/
+*.log
+*.out
+.ipython_history
+
+# Output models
+*.model
+*.bin
+
+/notebooks_output/
+
+---
+
+## 4. Hệ điều hành và Khác (OS and Others)
+.DS_Store
+.Trashes
+
+Thumbs.db
+ehthumbs.db
+
+# RStudio
+.Rproj.user
+
+---
+
+## 5. Quarto Specific (Quan trọng)
+# Thư mục output khi render
+# _site thường dùng cho website
+_site/
+
+# Quarto tạm khi render
+.quarto/
+
+# Tệp HTML/PDF/Word được sinh ra từ .qmd (không nên track)
+*.html
+*.pdf
+*.docx
+*.pptx
+
+# Hình ảnh được sinh tự động khi render
+# Nếu bạn muốn giữ hình → xóa dòng này
+*_files/
+
+# Cache của Quarto khi chạy code
+# Nếu dùng knitr hoặc Jupyter
+_cache/
+*/*_cache/
+
+

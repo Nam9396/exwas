@@ -1,0 +1,110 @@
+---
+title: "ExWAS Imputation"
+author: Nguyen Thanh Nam
+---
+
+## Nạp vào những gói cần thiết
+
+```{r, message=FALSE, warning=FALSE}
+
+library(tidyverse)   # xử lý, trực quan hóa dữ liệu
+library(readxl)      # đọc file Excel (.xlsx)
+library(openxlsx)    # ghi/xuất Excel
+library(mice)        # bù dữ liệu thiếu
+library(naniar)      # kiểm tra & trực quan hóa dữ liệu thiếu
+library(writexl)     # một package khác để xuất file excel
+```
+
+## Khảo sát missing data
+
+```{r}
+
+df <- read_excel("../data/2_df_cleaned.xlsx")
+# head(df)
+# glimpse(df)
+# View(miss_var_summary(df))
+```
+
+```{r, fig.height=15, fig.width=10, dpi=300}
+
+gg_miss_var(df, show_pct = TRUE)
+```
+
+## Little's test
+
+```{r}
+
+mcar_test(df)
+```
+
+## Định dạng các cột factor
+
+Một số cột biến danh định được mã hóa bằng số, cần được quy định rõ là factor. Nếu không, MICE sẽ dùng model cho biến số học để điền khuyết cho các biến danh định.
+
+```{r}
+
+cols <- c("hospital", "cpp", "sex", "smoking_during_pregnancy", "gdm",
+          "preterm_birth", "father_diabetes", "mother_diabetes",
+          "education_level")
+
+# df[cols] <- lapply(df[cols], factor)
+
+# glimpse(df)
+```
+
+## MICE imputation lần 1
+
+```{r}
+
+pool_df = mice(df, seed = 1234, printFlag = F)
+
+```
+
+Không hiểu tại sao việc mã hóa đúng phân loại của các biến số danh định lại gây lỗi, mã để ở dạng số thì không lỗi
+
+## Loại bỏ các cột đa cộng tuyến mạnh
+
+Ý đồ là thử loại bỏ một cột nhằm đạt được kết quả điền khuyết (bất chấp)
+
+```{r}
+
+
+# rev_cols_1 <- c('hospital', 'cholesterol_blood', 'tg', 'hdl', 'cortisol', 'hs_crp', 'sbp', 'dbp', 'waist_hip_ratio')
+
+rev_cols_1 <- c()
+
+rev_cols_2 <- c('nox_avg', 'pm2_5_sum', 'pm10_sum', 'nox_sum', 'no_sum', 'no2_sum', 'so2_sum', 'co_sum', 'o3_sum', 'wind_direction_sum', 'wind_speed_sum', 'ambient_temp_sum', 'relative_humidity_sum', 'rainfall_sum')
+
+# rev_cols_2 <- c() # bắt buộc phải loại bỏ các cột trên
+
+removed_cols <- c(rev_cols_1, rev_cols_2)
+
+df[removed_cols] <- NULL
+
+colnames(df)
+
+```
+
+## MICE imputation lần 2
+
+```{r}
+
+pool_df = mice(df, seed = 1234, printFlag = F)
+```
+
+Như vậy:
+
+-   Việc xác định rõ các biến danh định là factor khiến mô hình hồi quy không hội tụ.
+-   Việc có quá nhiều biến đa cộng tuyến khiến mô hình hồi quy không hội tụ.
+
+## Xuất dữ liệu đã điền khuyết
+
+Tạo ra một bộ dữ liệu đầy đủ cho mục đích thống kê mô tả đặc điểm nền của dân số nghiên cứu
+
+```{r}
+
+df_1 <- complete(pool_df, action=1)
+View(miss_var_summary(df_1))
+
+# write_xlsx(df_1, "../data/3_df_imputed_1.xlsx")
+```

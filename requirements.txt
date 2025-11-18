@@ -1,0 +1,11 @@
+numpy
+pandas
+matplotlib 
+seaborn
+openpyxl
+jupyter
+scipy
+statsmodels
+scikit-learn 
+missingno
+pyarrow

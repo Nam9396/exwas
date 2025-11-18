@@ -1,0 +1,524 @@
+---
+title: "ExWAS Analysis"
+format: html
+author: Nguyen Thanh Nam
+execute:
+  freeze: auto
+  format:
+    html:
+      fig-align: center
+---
+
+## Cài đặt devtools/BiocManager
+
+```{r, message=FALSE, warning=FALSE}
+
+if (!requireNamespace("devtools", quietly = TRUE))
+  install.packages("devtools")
+if (!requireNamespace("BiocManager", quietly=TRUE))
+  install.packages("BiocManager")
+```
+
+## Cài đặt rexposome dependencies
+
+```{r, message=FALSE, warning=FALSE}
+
+packages <- c('Biobase', 'mice', 'MultiDataSet', 'lsr', 'FactoMineR', 'stringr', 'circlize', 'corrplot', 'ggplot2', 'reshape2', 'pryr', 'scales', 'imputeLCMD', 'scatterplot3d', 'glmnet', 'gridExtra', 'grid', 'Hmisc', 'gplots', 'gtools', 'S4Vectors', 'MASS')
+
+for (pkg in packages) {
+  if(!pkg %in% rownames(installed.packages())){
+    message("Installing ", pkg)
+    BiocManager::install(pkg)
+  }
+}
+```
+
+## Cài đặt rexposome
+
+```{r, message=FALSE, warning=FALSE}
+
+if (!requireNamespace("rexposome", quietly = TRUE)) {
+  message("rexposome chưa được cài, tiến hành cài đặt...")
+  devtools::install_github("isglobal-brge/rexposome")
+} else {
+  message("rexposome đã được cài đặt.")
+}
+```
+
+## Nạp vào những packages cơ bản
+
+```{r, message=FALSE, warning=FALSE}
+
+library(tidyverse)   # xử lý, trực quan hóa dữ liệu
+library(readxl)      # đọc file Excel (.xlsx)
+library(writexl)     # một package khác để xuất file excel
+library(Cairo)       # Xuất đồ họa chất lượng cao, chống răng cưa và hỗ trợ in ấn
+
+```
+
+```{r, message=FALSE, warning=FALSE}
+
+library(rexposome) 
+library(MASS)     
+library(MultiDataSet)   
+library(corrplot)
+```
+
+## Thiết lập đường dẫn
+
+```{r}
+
+path <- "../data"
+expof <- file.path(path, "exwas_data/exposures.csv") 
+descf <- file.path(path, "exwas_data/description.csv")
+phenf <- file.path(path, "exwas_data/phenotypes.csv")
+```
+
+## Tải dữ liệu
+
+```{r}
+
+ee <- read.csv(expof, header = TRUE)
+dd <- read.csv(descf, header = TRUE)
+pp <- read.csv(phenf, header = TRUE)
+```
+
+## Tạo rexposome object
+
+```{r}
+
+exp <- readExposome(
+  exposures=expof,
+  description=descf,
+  phenotype=phenf,
+  sep= ",",
+  description.famCol="family",
+  description.expCol="exposure",
+  exposures.samCol="sub_id",
+  phenotype.samCol="sub_id", 
+  exposures.asFactor = 3 # cần chú ý dòng này, xem cột snoring_per_week, sleep_apnea_per_week
+)
+
+dim(exp)
+```
+
+## Khám phá cấu trúc của ExposomeSet
+
+```{r}
+
+# truy cập tên các đối tượng quan sát
+head(sampleNames(exp))
+# truy cập vào các biến số phơi nhiễm
+head(exposureNames(exp))
+# truy cập vào tên family trong description
+head(familyNames(exp))
+# truy cập vào confounder và outcome
+head(phenotypeNames(exp))
+# truy cập vào toàn bộ file descf
+head(fData(exp))
+# truy cập vào bảng dữ liệu phenotypes
+head(pData(exp), n = 3)
+
+```
+
+## Kiểm tra missing data
+
+```{r, missing_data, fig.path="plots/", fig.ext="png", fig.width=8, fig.height=10, dpi=300, fig.align='center', fig.cap="Percentage of missing data", out.width="60%", out.height="auto"}
+
+head(tableMissings(exp, set = "exposures", output = "n"), 5)
+head(tableMissings(exp, set = "phenotypes", output = "n"), 5)
+
+plotMissings(exp, set = "exposures")
+
+```
+
+## Kiểm định phân phối chuẩn
+
+```{r}
+
+nm <- normalityTest(exp)
+head(nm)
+nm$exposure[!nm$normality]
+```
+
+## Đánh giá tương quan giữa các exposures 
+
+```{r, exposure_correlation, fig.path="plots/", fig.ext="png", fig.width=8, fig.height=8, dpi=300, fig.align="center", fig.cap="Circos correlation plot (|r| ≥ 0.9)", message=FALSE, warning=FALSE}
+
+exp_c <- correlation(exp, method.cor = "pearson", warnings = FALSE)
+exp_c_filtered <- exp_c
+cor_mat <- assayDataElement(exp_c_filtered, "corr")
+cor_mat[abs(cor_mat) < 0.9] <- 0  
+assayDataElement(exp_c_filtered, "corr") <- cor_mat
+
+corr_plot <- plotCorrelation(exp_c_filtered, type = "circos")
+
+```
+
+## Chọn lọc các biến số danh định
+
+```{r}
+
+cat_vars <- c("cpp", "smoking_during_pregnancy", "gdm", "preterm_birth", "father_diabetes", "mother_diabetes")
+
+exp_vars <- colnames(expos(exp))
+
+cols_to_trans <- exp_vars[!(exp_vars %in% cat_vars)]
+
+is.vector(cols_to_trans)
+
+```
+
+## Normalization dữ liệu
+
+```{r}
+
+exp_best_trans <- function(var) {
+  var[var == 0] <- 0.00001 #to avoid problems with log(0)
+  bc <- boxcox(var ~ 1, plotit = FALSE)
+  trans <- bc$x[which.max(bc$y)]
+  if (trans < (-1.5)) {
+    x <- 1/(var^2)
+  } else if (trans < (-0.75) & trans > (-1.5)) { 
+    x <- 1/(var)
+  } else if (trans < (-0.25) & trans > (-0.75)) {
+    x <- 1/(sqrt(var))
+  } else if (trans < (0.25) & trans > (-0.25)) {
+    x <- log(var)
+  } else if (trans < (0.75) & trans > (0.25)) {
+    x <- sqrt(var)
+  } else if (trans < (1.5) & trans > (0.75)) {
+    x <- var
+  } else {
+    x <- var^2
+  }
+  return(x)
+}
+exp_t <- trans(exp, fun=exp_best_trans, select=cols_to_trans, by.exposure=TRUE)
+# exp_t <- trans(exp, fun=log, by.exposure=TRUE)
+```
+
+## Standardization dữ liệu
+
+```{r, message=FALSE, warning=FALSE}
+
+exp_s <- standardize(exp, method="normal")
+exp_s
+```
+
+## Standardization dữ liệu sau khi đã normalization
+
+```{r}
+
+exp_t_s <- standardize(exp_t, method="normal")
+exp_t_s
+```
+
+## Chuẩn hóa cột family_income trong phenotypes data
+
+```{r}
+
+phenotype_data <- pData(exp)
+phenotype_data$family_income <- scale(phenotype_data$family_income)
+
+exp@phenoData@data <- phenotype_data
+
+```
+
+## Exposome PCA
+
+```{r}
+
+exp_pca <- pca(exp_s, pca = TRUE)
+
+loadings_matrix <- as.data.frame(round(exp_pca@pca$var$coord, 4))
+
+loadings_matrix$exposure <- rownames(loadings_matrix)
+
+head(loadings_matrix)
+
+# write_xlsx(loadings_matrix, "tables/loadings_matrix.xlsx")
+# Tại sao trong loading_matrix không có giá trị cho các biến số danh định? 
+# PCA là phương pháp chỉ dành cho các biến liên tục phải không? Tại sao vậy?
+```
+
+## Trực quan hóa PCA
+
+```{r, pca_results, fig.path='plots/', fig.ext='png', fig.cap='PCA results', fig.width=10, fig.height=8, fig.align='center', dpi=300, warning = FALSE}
+
+plotPCA(exp_pca, set = "all")
+```
+
+```{r, pca_exposures, fig.path="plots/", fig.ext="png", fig.width=8, fig.height=8, dpi=300, fig.align="center", fig.cap="PCA Exposures space", message=FALSE, warning=FALSE}
+
+plotPCA(exp_pca, set = "exposures", show.exposures = TRUE) +
+ ggtitle("Insulin resistance - PCA - Exposures Space") + 
+  ggplot2::theme(legend.position = "bottom")
+```
+
+```{r, pca_samples, fig.path="plots/", fig.ext="png", fig.width=8, fig.height=8, dpi=300, fig.align="center", fig.cap="PCA samples space", message=FALSE, warning=FALSE}
+
+plotPCA(exp_pca, set = "samples", show.exposures = TRUE, show.samples = TRUE, phenotype = "in_re") +
+ ggtitle("Insulin resistance - PCA- Samples Space") + 
+  ggplot2::theme(legend.position = "bottom")
+```
+
+```{r, pca_corr, fig.path="plots/", fig.ext="png", fig.width=8, fig.height=12, dpi=300, fig.align="center", fig.cap="PCA - Exposures correlation", message=FALSE, warning=FALSE}
+
+plotEXP(exp_pca)
+```
+
+## ExWAS analysis
+
+### Create un-adjusted model
+
+```{r, message=FALSE, warning=FALSE}
+
+exwas_unadjusted <- exwas(
+  exp_t_s,
+  formula = in_re ~ 1,
+  family = "binomial", 
+  warnings = FALSE
+)
+
+exwas_unadjusted_result <- as.data.frame(exwas_unadjusted@comparison)
+
+head(exwas_unadjusted_result)
+```
+
+### Unadjusted ExWAS model Manhattan plot
+
+```{r, unadjusted_model, fig.path="plots/", fig.ext="png", fig.width=8, fig.height=15, dpi=300, fig.align="center", fig.cap="Unadjusted ExWAS model Manhattan plot", message=FALSE, warning=FALSE}
+
+plotExwas(exwas_unadjusted, show.effective=TRUE, exp.order=rev(dd$exposure)) +
+  geom_vline(
+    xintercept = -log10(0.05),    # ≈ 1.30103
+    color = "blue",
+    linetype = "dashed",
+    size = 0.5
+  ) +
+    theme(legend.position = "right") 
+```
+
+### Export unadjusted ExWAS model data
+
+```{r}
+
+exp_ordered <- dd$exposure
+
+exwas_unadjusted_result <- exwas_unadjusted_result[exp_ordered, ]
+
+exwas_unadjusted_result[] <- lapply(exwas_unadjusted_result, function(x) {
+  suppressWarnings(as.numeric(x))
+})
+
+exwas_unadjusted_result <- round(exwas_unadjusted_result, 4)
+
+exwas_unadjusted_result$exposure <- rownames(exwas_unadjusted_result)
+
+write_xlsx(exwas_unadjusted_result, "tables/exwas_unadjusted_result.xlsx")
+```
+
+### Create adjusted model
+
+```{r, message=FALSE, warning=FALSE}
+
+exwas_adjusted <- exwas(
+  exp_t_s, 
+  formula = in_re ~ age + zbmi + sex + education_level + family_income,
+  family = "binomial", 
+  warnings = FALSE, 
+)
+
+exwas_adjusted_result <- as.data.frame(exwas_adjusted@comparison)
+
+head(exwas_adjusted_result)
+```
+
+### Adjusted ExWAS model Manhattan plot
+
+```{r, adjusted_model_plot, fig.path="plots/", fig.ext="png", fig.width=8, fig.height=15, dpi=300, fig.align="center", fig.cap="Adjusted ExWAS model Manhattan plot", message=FALSE, warning=FALSE}
+
+plotExwas(exwas_adjusted, show.effective=TRUE, exp.order=rev(dd$exposure)) +
+  geom_vline(
+    xintercept = -log10(0.05),    # ≈ 1.30103
+    color = "blue",
+    linetype = "dashed",
+    size = 0.5
+  ) +
+    theme(legend.position = "right") 
+
+```
+
+### Adjusted ExWAS model effect plot
+
+```{r, adjusted_model_e_plot, fig.path="plots/", fig.ext="png", fig.width=8, fig.height=15, dpi=300, fig.align="center", fig.cap="Adjusted ExWAS model effect plot", message=FALSE, warning=FALSE}
+
+plotEffect(exwas_adjusted)
+
+# Tại sao biểu đồ effect có hình dạng kì cục vậy
+
+```
+
+### Export adjusted ExWAS model data
+
+```{r}
+
+exp_ordered <- dd$exposure
+
+exwas_adjusted_result <- exwas_adjusted_result[exp_ordered, ]
+
+exwas_adjusted_result[] <- lapply(exwas_adjusted_result, function(x) {
+  suppressWarnings(as.numeric(x))
+})
+
+exwas_adjusted_result <- round(exwas_adjusted_result, 4)
+
+exwas_adjusted_result$exposure <- rownames(exwas_adjusted_result)
+
+write_xlsx(exwas_adjusted_result, "tables/exwas_adjusted_result.xlsx")
+```
+
+## **Sensitivity analysis: stratified models**
+
+### Create model for male sex
+
+```{r, message=FALSE, warning=FALSE}
+
+exwas_adjusted_male <- exwas(
+  exp_t_s, 
+  formula = in_re ~ age + zbmi + education_level + family_income,
+  family = "binomial", 
+  warnings = FALSE,
+  filter = sex==1
+)
+
+exwas_adjusted_male_result <- as.data.frame(exwas_adjusted_male@comparison)
+
+head(exwas_adjusted_male_result)
+```
+
+### Model for male sex Manhattan plot
+
+```{r, male_model_plot, fig.path="plots/", fig.ext="png", fig.width=8, fig.height=15, dpi=300, fig.align="center", fig.cap="Adjusted ExWAS model for male", message=FALSE, warning=FALSE}
+
+plotExwas(exwas_adjusted_male, show.effective=TRUE, exp.order=rev(dd$exposure)) +
+  geom_vline(
+    xintercept = -log10(0.05),    # ≈ 1.30103
+    color = "blue",
+    linetype = "dashed",
+    size = 0.5
+  ) +
+    theme(legend.position = "right") 
+
+```
+
+### Export EwWAS data for male sex
+
+```{r}
+
+exp_ordered <- dd$exposure
+
+exwas_adjusted_male_result <- exwas_adjusted_male_result[exp_ordered, ]
+
+exwas_adjusted_male_result[] <- lapply(exwas_adjusted_male_result, function(x) {
+  suppressWarnings(as.numeric(x))
+})
+
+exwas_adjusted_male_result <- round(exwas_adjusted_male_result, 4)
+
+exwas_adjusted_male_result$exposure <- rownames(exwas_adjusted_male_result)
+
+write_xlsx(exwas_adjusted_male_result, "tables/exwas_adjusted_male_result.xlsx")
+```
+
+### Create model for female sex
+
+```{r, message=FALSE, warning=FALSE}
+
+exwas_adjusted_female <- exwas(
+  exp_t_s, 
+  formula = in_re ~ age + zbmi + education_level + family_income,
+  family = "binomial", 
+  warnings = FALSE,
+  filter = sex==2
+)
+
+exwas_adjusted_female_result <- as.data.frame(exwas_adjusted_female@comparison)
+
+head(exwas_adjusted_female_result)
+```
+
+### Model for female sex Manhattan plot
+
+```{r, female_model_plot, fig.path="plots/", fig.ext="png", fig.width=8, fig.height=15, dpi=300, fig.align="center", fig.cap="Adjusted ExWAS model for female", message=FALSE, warning=FALSE}
+
+exp_order <- rev(dd$exposure)
+exp_order_new <- exp_order[exp_order != "smoking_during_pregnancy"]
+
+plotExwas(exwas_adjusted_female, show.effective=TRUE, exp.order=exp_order_new) +
+  geom_vline(
+    xintercept = -log10(0.05),    # ≈ 1.30103
+    color = "blue",
+    linetype = "dashed",
+    size = 0.5
+  ) +
+    theme(legend.position = "right") 
+```
+
+### Export EwWAS data for female sex
+
+```{r}
+
+exp_ordered <- dd$exposure
+
+exwas_adjusted_female_result <- exwas_adjusted_female_result[exp_ordered, ]
+
+exwas_adjusted_female_result[] <- lapply(exwas_adjusted_female_result, function(x) {
+  suppressWarnings(as.numeric(x))
+})
+
+exwas_adjusted_female_result <- round(exwas_adjusted_female_result, 4)
+
+exwas_adjusted_female_result$exposure <- rownames(exwas_adjusted_female_result)
+
+write_xlsx(exwas_adjusted_female_result, "tables/exwas_adjusted_female_result.xlsx")
+```
+
+## Trích xuất kết quả phân tích theo phân nhóm giới tính 
+
+```{r, message=FALSE, warning=FALSE}
+
+# Hai vector hiệu ứng
+male_eff <- exwas_adjusted_male_result$effect
+female_eff <- exwas_adjusted_female_result$effect
+
+# Tính hệ số tương quan Pearson
+cor_value <- cor(male_eff, female_eff, use = "complete.obs", method = "pearson")
+cor_value
+
+df_plot <- data.frame(
+  male = male_eff,
+  female = female_eff
+)
+
+ggplot(df_plot, aes(x = male, y = female)) +
+  geom_point(alpha = 0.7) +
+  geom_smooth(method = "lm", se = TRUE) +
+  labs(
+    title = paste("Correlation between male and female effects (r =", round(cor_value, 3), ")"),
+    x = "Male effect",
+    y = "Female effect"
+  ) +
+  theme_minimal(base_size = 14)
+
+
+```
+
+**Phân tích ý nghĩa**
+
+-   Dấu trừ (`-`) chỉ ra rằng đây là mối quan hệ **nghịch biến (Inverse Relationship)**. Nghĩa là, khi giá trị của hiệu ứng phơi nhiễm ở nam (`male_eff`) **tăng lên**, thì giá trị của hiệu ứng phơi nhiễm ở nữ (`female_eff`) có xu hướng **giảm xuống**, và ngược lại.
+-   Giá trị tuyệt đối của hệ số tương quan là $|-0.305| = 0.305$. Đây là một giá trị tương đối **nhỏ**, cho thấy mối liên hệ giữa hai biến này **không mạnh**.
+-   Các tác động của phơi nhiễm đến kết cục ở nam giới **không hoàn toàn giống** với nữ giới.
+-   Do đó, cần cẩn thận khi phiên giải tác động của các yếu tố phơi nhiễm, hạn chế khả năng khái quát hóa.
+-   Cần xây dựng model riêng cho hai nhóm nam/nữ.
