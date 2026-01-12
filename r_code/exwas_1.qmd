@@ -141,7 +141,7 @@ head(nm)
 nm$exposure[!nm$normality]
 ```
 
-## Đánh giá tương quan giữa các exposures 
+## Đánh giá tương quan giữa các exposures
 
 ```{r, exposure_correlation, fig.path="plots/", fig.ext="png", fig.width=8, fig.height=8, dpi=300, fig.align="center", fig.cap="Circos correlation plot (|r| ≥ 0.9)", message=FALSE, warning=FALSE}
 
@@ -485,7 +485,7 @@ exwas_adjusted_female_result$exposure <- rownames(exwas_adjusted_female_result)
 write_xlsx(exwas_adjusted_female_result, "tables/exwas_adjusted_female_result.xlsx")
 ```
 
-## Trích xuất kết quả phân tích theo phân nhóm giới tính 
+## Trích xuất kết quả phân tích theo phân nhóm giới tính
 
 ```{r, message=FALSE, warning=FALSE}
 
@@ -522,3 +522,24 @@ ggplot(df_plot, aes(x = male, y = female)) +
 -   Các tác động của phơi nhiễm đến kết cục ở nam giới **không hoàn toàn giống** với nữ giới.
 -   Do đó, cần cẩn thận khi phiên giải tác động của các yếu tố phơi nhiễm, hạn chế khả năng khái quát hóa.
 -   Cần xây dựng model riêng cho hai nhóm nam/nữ.
+
+## Hierarchical Clustering
+
+```{r, cluster_plot, fig.path="plots/", fig.ext="png", fig.width=8, fig.height=15, dpi=300, fig.align="center", fig.cap="Adjusted ExWAS model for female", message=FALSE, warning=FALSE}
+
+hclust_data <- function(data, ...) {
+  hclust(d = dist(x = data), ...)
+}
+
+hclust_k5 <- function(result) {
+  cutree(result, k = 4)
+}
+
+exp_l <- clustering(
+  exp_t_s,
+  method = hclust_data, 
+  cmethod = hclust_k5
+)
+
+plotClassification(exp_l)
+```
